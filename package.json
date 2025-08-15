@@ -7,8 +7,10 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "dev": "ts-node src/index.ts",
-    "create-case": "ts-node src/scripts/createCase.ts",
+    "create-case": "ts-node src/index.ts create-case",
     "test-connection": "ts-node src/index.ts test-connection",
+    "oauth": "ts-node src/scripts/oauthHelper.ts",
+    "oauth-flow": "ts-node src/scripts/oauthFlow.ts",
     "clean": "rm -rf dist",
     "test": "jest"
   },

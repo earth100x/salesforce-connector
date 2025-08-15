@@ -58,6 +58,29 @@ SALESFORCE_LOGIN_URL=https://login.salesforce.com
 SALESFORCE_ACCESS_TOKEN=your_access_token_here
 ```
 
+**Getting OAuth Access Token:**
+```bash
+# Show detailed setup guide
+pnpm run oauth setup-guide
+
+# Quick start guide
+pnpm run oauth quick-start
+```
+
+**Recommended Method (Salesforce CLI):**
+```bash
+# Install Salesforce CLI
+npm install -g @salesforce/cli
+
+# Login to your org
+sf org login web
+
+# Get your access token
+sf org display --target-org your-org-alias
+
+# Copy the "Access Token" value to your .env file
+```
+
 ### Method 3: Session ID (From existing session)
 ```env
 SALESFORCE_LOGIN_URL=https://login.salesforce.com
