@@ -1,0 +1,244 @@
+package main
+
+import (
+	"fmt"
+	"os"
+
+	"github.com/spf13/cobra"
+	"salesforce-connector/services"
+	"salesforce-connector/types"
+	"salesforce-connector/utils"
+)
+
+var (
+	// Global flags
+	subject     string
+	description string
+	status      string
+	priority    string
+	origin      string
+	caseType    string
+	accountID   string
+	contactID   string
+	ownerID     string
+)
+
+func main() {
+	var rootCmd = &cobra.Command{
+		Use:   "salesforce-connector",
+		Short: "Go-based Salesforce connector",
+		Long:  `A Go-based Salesforce connector that provides authentication and API operations for Salesforce.`,
+		Version: "1.0.0",
+	}
+
+	// Create case command
+	createCaseCmd := &cobra.Command{
+		Use:   "create-case",
+		Short: "Create a new Case record in Salesforce",
+		Long:  `Create a new Case record in Salesforce with the specified details.`,
+		RunE:  runCreateCase,
+	}
+
+	// Add required flags
+	createCaseCmd.Flags().StringVarP(&subject, "subject", "s", "", "Case subject (required)")
+	createCaseCmd.MarkFlagRequired("subject")
+
+	// Add optional flags
+	createCaseCmd.Flags().StringVarP(&description, "description", "d", "", "Case description")
+	createCaseCmd.Flags().StringVar(&status, "status", "New", "Case status")
+	createCaseCmd.Flags().StringVar(&priority, "priority", "Medium", "Case priority")
+	createCaseCmd.Flags().StringVar(&origin, "origin", "Web", "Case origin")
+	createCaseCmd.Flags().StringVar(&caseType, "type", "", "Case type")
+	createCaseCmd.Flags().StringVar(&accountID, "account-id", "", "Related Account ID")
+	createCaseCmd.Flags().StringVar(&contactID, "contact-id", "", "Related Contact ID")
+	createCaseCmd.Flags().StringVar(&ownerID, "owner-id", "", "Case owner ID")
+
+	// Test connection command
+	testConnectionCmd := &cobra.Command{
+		Use:   "test-connection",
+		Short: "Test Salesforce connection without creating any records",
+		Long:  `Test the Salesforce connection to verify authentication and connectivity.`,
+		RunE:  runTestConnection,
+	}
+
+	// Query command
+	queryCmd := &cobra.Command{
+		Use:   "query",
+		Short: "Execute a SOQL query",
+		Long:  `Execute a SOQL query against Salesforce and return the results.`,
+		Args:  cobra.ExactArgs(1),
+		RunE:  runQuery,
+	}
+
+	// Add commands to root
+	rootCmd.AddCommand(createCaseCmd, testConnectionCmd, queryCmd)
+
+	// Execute the root command
+	if err := rootCmd.Execute(); err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+// runCreateCase handles the create-case command
+func runCreateCase(cmd *cobra.Command, args []string) error {
+	fmt.Println("🚀 Starting Salesforce Case creation...")
+
+	// Load and validate configuration
+	config, err := utils.LoadSalesforceConfig()
+	if err != nil {
+		return fmt.Errorf("failed to load configuration: %v", err)
+	}
+
+	if err := utils.ValidateConfig(config); err != nil {
+		return fmt.Errorf("configuration validation failed: %v", err)
+	}
+
+	// Create Salesforce service and authenticate
+	salesforceService := services.NewSalesforceService(config)
+	if err := salesforceService.Authenticate(); err != nil {
+		return fmt.Errorf("authentication failed: %v", err)
+	}
+
+	// Prepare case data
+	caseData := &types.CaseRecord{
+		Subject:   subject,
+		Status:    status,
+		Priority:  priority,
+		Origin:    origin,
+		Type:      caseType,
+		AccountID: accountID,
+		ContactID: contactID,
+		OwnerID:   ownerID,
+	}
+
+	if description != "" {
+		caseData.Description = description
+	}
+
+	fmt.Println("📝 Case data to create:")
+	fmt.Printf("   Subject: %s\n", caseData.Subject)
+	fmt.Printf("   Status: %s\n", caseData.Status)
+	fmt.Printf("   Priority: %s\n", caseData.Priority)
+	fmt.Printf("   Origin: %s\n", caseData.Origin)
+	if caseData.Description != "" {
+		fmt.Printf("   Description: %s\n", caseData.Description)
+	}
+	if caseData.Type != "" {
+		fmt.Printf("   Type: %s\n", caseData.Type)
+	}
+	if caseData.AccountID != "" {
+		fmt.Printf("   Account ID: %s\n", caseData.AccountID)
+	}
+	if caseData.ContactID != "" {
+		fmt.Printf("   Contact ID: %s\n", caseData.ContactID)
+	}
+	if caseData.OwnerID != "" {
+		fmt.Printf("   Owner ID: %s\n", caseData.OwnerID)
+	}
+	fmt.Println()
+
+	// Create the case
+	result, err := salesforceService.CreateCase(caseData)
+	if err != nil {
+		return fmt.Errorf("failed to create case: %v", err)
+	}
+
+	if result.Success {
+		fmt.Println("🎉 Case created successfully!")
+		fmt.Printf("🆔 Case ID: %s\n", result.ID)
+	} else {
+		fmt.Println("❌ Failed to create case:")
+		for _, errMsg := range result.Errors {
+			fmt.Printf("   - %s\n", errMsg)
+		}
+		os.Exit(1)
+	}
+
+	return nil
+}
+
+// runTestConnection handles the test-connection command
+func runTestConnection(cmd *cobra.Command, args []string) error {
+	fmt.Println("🔍 Testing Salesforce connection...")
+
+	// Load and validate configuration
+	config, err := utils.LoadSalesforceConfig()
+	if err != nil {
+		return fmt.Errorf("failed to load configuration: %v", err)
+	}
+
+	if err := utils.ValidateConfig(config); err != nil {
+		return fmt.Errorf("configuration validation failed: %v", err)
+	}
+
+	// Create Salesforce service and authenticate
+	salesforceService := services.NewSalesforceService(config)
+	if err := salesforceService.Authenticate(); err != nil {
+		return fmt.Errorf("connection test failed: %v", err)
+	}
+
+	// Get connection info
+	connectionInfo := salesforceService.GetConnectionInfo()
+	if connectionInfo != nil {
+		fmt.Println("✅ Connection successful!")
+		fmt.Printf("🏢 Instance URL: %s\n", connectionInfo.InstanceURL)
+		fmt.Printf("🔐 Access Token: %s...\n", connectionInfo.AccessToken[:10])
+	} else {
+		return fmt.Errorf("failed to get connection info")
+	}
+
+	return nil
+}
+
+// runQuery handles the query command
+func runQuery(cmd *cobra.Command, args []string) error {
+	soqlQuery := args[0]
+	fmt.Printf("🔍 Executing SOQL query: %s\n", soqlQuery)
+
+	// Load and validate configuration
+	config, err := utils.LoadSalesforceConfig()
+	if err != nil {
+		return fmt.Errorf("failed to load configuration: %v", err)
+	}
+
+	if err := utils.ValidateConfig(config); err != nil {
+		return fmt.Errorf("configuration validation failed: %v", err)
+	}
+
+	// Create Salesforce service and authenticate
+	salesforceService := services.NewSalesforceService(config)
+	if err := salesforceService.Authenticate(); err != nil {
+		return fmt.Errorf("authentication failed: %v", err)
+	}
+
+	// Execute the query
+	result, err := salesforceService.QuerySObject(soqlQuery)
+	if err != nil {
+		return fmt.Errorf("query failed: %v", err)
+	}
+
+	if result.Success {
+		fmt.Printf("📊 Query Results:\n")
+		fmt.Printf("   Total Records: %d\n", result.TotalSize)
+		fmt.Printf("   Done: %t\n", result.Done)
+		
+		if len(result.Records) > 0 {
+			fmt.Printf("   Sample Records:\n")
+			for i, record := range result.Records {
+				if i >= 3 { // Show only first 3 records
+					fmt.Printf("   ... and %d more records\n", len(result.Records)-3)
+					break
+				}
+				fmt.Printf("   Record %d: %v\n", i+1, record)
+			}
+		}
+	} else {
+		fmt.Println("❌ Query failed:")
+		for _, errMsg := range result.Errors {
+			fmt.Printf("   - %s\n", errMsg)
+		}
+	}
+
+	return nil
+}

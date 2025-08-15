@@ -1,53 +1,56 @@
-# Salesforce Connector
+# Salesforce Connector (Go)
 
-A TypeScript-based Salesforce connector using JSForce library that provides a command-line interface for interacting with Salesforce via REST API.
+A Go-based Salesforce connector that provides authentication and API operations for Salesforce. This project is a Go implementation of the original TypeScript-based Salesforce connector.
 
 ## Features
 
-- 🔐 Secure authentication with Salesforce
-- 📝 Create Case records via command line
-- 🔍 Query SObject records using SOQL
-- 📋 Describe SObject fields and metadata
-- 📊 List available SObject types
-- 🧪 Test connection functionality
-- 📦 TypeScript support with full type definitions
-- 🚀 Easy to extend for other Salesforce objects
+- **Multiple Authentication Methods**: Support for OAuth 2.0, JWT Bearer, Username/Password, and Session ID authentication
+- **Case Management**: Create new Case records in Salesforce
+- **SOQL Queries**: Execute SOQL queries against Salesforce data
+- **Connection Testing**: Test Salesforce connectivity without creating records
+- **CLI Interface**: Command-line interface for easy integration and scripting
+- **Environment Configuration**: Flexible configuration via environment variables
 
 ## Prerequisites
 
-- Node.js (v16 or higher)
-- npm or yarn
-- Salesforce account with API access
-- Salesforce Security Token
+- Go 1.21 or higher
+- Salesforce account with appropriate permissions
+- Network access to Salesforce APIs
 
 ## Installation
 
-1. Clone the repository:
-```bash
-git clone <repository-url>
-cd salesforce-connector
-```
+1. **Clone the repository**:
+   ```bash
+   git clone <repository-url>
+   cd salesforce-connector
+   ```
 
-2. Install dependencies:
-```bash
-npm install
-```
+2. **Install dependencies**:
+   ```bash
+   make install-deps
+   # or manually:
+   go mod tidy
+   go mod download
+   ```
 
-3. Build the project:
-```bash
-npm run build
-```
+3. **Build the application**:
+   ```bash
+   make build
+   # or manually:
+   go build -o bin/salesforce-connector ./cmd
+   ```
 
 ## Configuration
 
-1. Copy the environment example file:
-```bash
-cp env.example .env
+Create a `.env` file in the project root with your Salesforce credentials. Choose one authentication method:
+
+### Method 1: OAuth 2.0 Access Token (Recommended)
+```env
+SALESFORCE_LOGIN_URL=https://login.salesforce.com
+SALESFORCE_ACCESS_TOKEN=your_access_token_here
 ```
 
-2. Edit `.env` with your Salesforce credentials. Choose ONE authentication method:
-
-### Method 1: Username/Password (Traditional)
+### Method 2: Username/Password
 ```env
 SALESFORCE_LOGIN_URL=https://login.salesforce.com
 SALESFORCE_USERNAME=your_username@example.com
@@ -55,36 +58,7 @@ SALESFORCE_PASSWORD=your_password
 SALESFORCE_SECURITY_TOKEN=your_security_token
 ```
 
-### Method 2: OAuth 2.0 Access Token (Most Secure)
-```env
-SALESFORCE_LOGIN_URL=https://login.salesforce.com
-SALESFORCE_ACCESS_TOKEN=your_access_token_here
-```
-
-**Getting OAuth Access Token:**
-```bash
-# Show detailed setup guide
-pnpm run oauth setup-guide
-
-# Quick start guide
-pnpm run oauth quick-start
-```
-
-**Recommended Method (Salesforce CLI):**
-```bash
-# Install Salesforce CLI
-npm install -g @salesforce/cli
-
-# Login to your org
-sf org login web
-
-# Get your access token
-sf org display --target-org your-org-alias
-
-# Copy the "Access Token" value to your .env file
-```
-
-### Method 3: Session ID (From existing session)
+### Method 3: Session ID
 ```env
 SALESFORCE_LOGIN_URL=https://login.salesforce.com
 SALESFORCE_SESSION_ID=your_session_id_here
@@ -99,221 +73,222 @@ SALESFORCE_PRIVATE_KEY=your_private_key_content
 SALESFORCE_USERNAME=your_username@example.com
 ```
 
-**Note:** For sandbox environments, use `https://test.salesforce.com` as the login URL.
+**Note**: For sandbox environments, use `https://test.salesforce.com` as the login URL.
 
 ## Usage
 
-### Test Connection
+### Command Line Interface
 
-Before creating records, test your Salesforce connection:
+The application provides a CLI with several commands:
 
-```bash
-npm run test-connection
-```
-
-Or directly with ts-node:
-```bash
-npx ts-node src/index.ts test-connection
-```
-
-### Create a Case
-
-Create a new Case record in Salesforce:
-
+#### 1. Create a Case
 ```bash
 # Basic case creation
-npm run create-case -- create -s "Technical Issue" -d "User experiencing login problems"
+./bin/salesforce-connector create-case -s "Technical Issue"
 
-# With additional options
-npm run create-case -- create \
+# Case with additional details
+./bin/salesforce-connector create-case \
   -s "Bug Report" \
   -d "Application crashes on startup" \
   --status "New" \
   --priority "High" \
   --origin "Phone" \
-  --type "Bug"
+  --type "Bug" \
+  --account-id "001XXXXXXXXXXXXXXX"
 ```
 
-### Query SObjects
+**Flags**:
+- `-s, --subject`: Case subject (required)
+- `-d, --description`: Case description
+- `--status`: Case status (default: "New")
+- `--priority`: Case priority (default: "Medium")
+- `--origin`: Case origin (default: "Web")
+- `--type`: Case type
+- `--account-id`: Related Account ID
+- `--contact-id`: Related Contact ID
+- `--owner-id`: Case owner ID
 
-Query SObject records from Salesforce using SOQL:
-
+#### 2. Test Connection
 ```bash
-# Basic query with default fields (Id, Name)
-npm run query query -s Account
-
-# Query with specific fields
-npm run query query -s Contact -f "Id,FirstName,LastName,Email,Phone"
-
-# Query with WHERE clause
-npm run query query -s Case -f "Id,Subject,Status,Priority" -w "Status = 'Open'"
-
-# Query with ORDER BY and LIMIT
-npm run query query -s Lead -f "Id,Company,FirstName,LastName" -o "Company ASC" -l 50
-
-# Custom SOQL query
-npm run query query -s Account -q "SELECT Id, Name, Industry FROM Account WHERE Industry = 'Technology' ORDER BY Name LIMIT 100"
-
-# Output in JSON format
-npm run query query -s Contact -f "Id,FirstName,LastName" --json --pretty
+./bin/salesforce-connector test-connection
 ```
 
-### Describe SObjects
-
-Get detailed information about SObject fields and metadata:
-
+#### 3. Execute SOQL Query
 ```bash
-# Describe Account SObject
-npm run query describe -s Account
-
-# Describe Case SObject with JSON output
-npm run query describe -s Case --json --pretty
+./bin/salesforce-connector query "SELECT Id, Name, Status FROM Case LIMIT 10"
 ```
 
-### List Available SObjects
+### Programmatic Usage
 
-View all available SObject types in your Salesforce org:
+You can also use the connector as a Go library:
 
-```bash
-# List all SObjects
-npm run query list-sobjects
+```go
+package main
 
-# List with JSON output
-npm run query list-sobjects --json --pretty
-```
+import (
+    "fmt"
+    "log"
+    
+    "salesforce-connector/services"
+    "salesforce-connector/types"
+    "salesforce-connector/utils"
+)
 
-### Command Line Options
-
-#### Create Case Options
-
-| Option | Short | Description | Default |
-|--------|-------|-------------|---------|
-| `--subject` | `-s` | Case subject (required) | - |
-| `--description` | `-d` | Case description | - |
-| `--status` | - | Case status | "New" |
-| `--priority` | - | Case priority | "Medium" |
-| `--origin` | - | Case origin | "Web" |
-| `--type` | - | Case type | - |
-| `--account-id` | - | Related Account ID | - |
-| `--contact-id` | - | Related Contact ID | - |
-| `--owner-id` | - | Case owner ID | - |
-
-#### Query SObject Options
-
-| Option | Short | Description | Default |
-|--------|-------|-------------|---------|
-| `--sobject` | `-s` | SObject type (e.g., Account, Contact, Case) | - |
-| `--query` | `-q` | Custom SOQL query (overrides other options) | - |
-| `--fields` | `-f` | Comma-separated list of fields to select | "Id,Name" |
-| `--where` | `-w` | WHERE clause conditions | - |
-| `--order` | `-o` | ORDER BY clause | - |
-| `--limit` | `-l` | Maximum number of records to return | 100 |
-| `--json` | `-j` | Output results in JSON format | false |
-| `--pretty` | - | Pretty print JSON output | false |
-
-#### Describe SObject Options
-
-| Option | Short | Description | Default |
-|--------|-------|-------------|---------|
-| `--sobject` | `-s` | SObject type to describe (required) | - |
-| `--json` | `-j` | Output results in JSON format | false |
-| `--pretty` | - | Pretty print JSON output | false |
-
-#### List SObjects Options
-
-| Option | Short | Description | Default |
-|--------|-------|-------------|---------|
-| `--json` | `-j` | Output results in JSON format | false |
-| `--pretty` | - | Pretty print JSON output | false |
-
-### Using as a Library
-
-You can also use this connector as a library in your own TypeScript projects:
-
-```typescript
-import { SalesforceService, loadSalesforceConfig } from './src';
-
-async function createCase() {
-  const config = loadSalesforceConfig();
-  const service = new SalesforceService(config);
-  
-  await service.authenticate();
-  
-  const result = await service.createCase({
-    Subject: "Test Case",
-    Description: "This is a test case",
-    Status: "New",
-    Priority: "Medium",
-    Origin: "Web"
-  });
-  
-  console.log(`Case created with ID: ${result.id}`);
-  await service.logout();
+func main() {
+    // Load configuration
+    config, err := utils.LoadSalesforceConfig()
+    if err != nil {
+        log.Fatal(err)
+    }
+    
+    // Validate configuration
+    if err := utils.ValidateConfig(config); err != nil {
+        log.Fatal(err)
+    }
+    
+    // Create service and authenticate
+    service := services.NewSalesforceService(config)
+    if err := service.Authenticate(); err != nil {
+        log.Fatal(err)
+    }
+    
+    // Create a case
+    caseData := &types.CaseRecord{
+        Subject:  "API Test Case",
+        Status:   "New",
+        Priority: "Medium",
+        Origin:   "Web",
+    }
+    
+    result, err := service.CreateCase(caseData)
+    if err != nil {
+        log.Fatal(err)
+    }
+    
+    if result.Success {
+        fmt.Printf("Case created with ID: %s\n", result.ID)
+    } else {
+        fmt.Printf("Failed to create case: %v\n", result.Errors)
+    }
 }
 ```
 
 ## Development
 
-### Available Scripts
-
-- `npm run build` - Compile TypeScript to JavaScript
-- `npm run dev` - Run with ts-node for development
-- `npm run start` - Run compiled JavaScript
-- `npm run create-case` - Create Case records in Salesforce
-- `npm run test-connection` - Test Salesforce connection
-- `npm run query` - Query SObjects, describe metadata, and list available types
-- `npm run clean` - Remove compiled files
-- `npm run test` - Run tests (when implemented)
-
 ### Project Structure
-
 ```
-src/
-├── types/           # TypeScript type definitions
-├── services/        # Business logic services
-├── utils/           # Utility functions
-├── scripts/         # Command-line scripts
-└── index.ts         # Main entry point
+salesforce-connector/
+├── cmd/                    # Main application entry point
+│   └── main.go           # CLI implementation
+├── services/              # Business logic
+│   └── salesforce.go     # Salesforce API service
+├── types/                 # Data structures
+│   └── salesforce.go     # Salesforce types and interfaces
+├── utils/                 # Utility functions
+│   └── config.go         # Configuration management
+├── go.mod                # Go module file
+├── Makefile              # Build and development tasks
+└── README.md             # This file
 ```
 
-## Security Notes
+### Available Make Commands
 
-- Never commit your `.env` file to version control
-- Keep your Salesforce security token secure
-- Use environment variables for sensitive configuration
-- Consider using Salesforce OAuth flows for production applications
+```bash
+make help          # Show available commands
+make install-deps  # Install Go dependencies
+make build         # Build the application
+make test          # Run tests
+make run           # Build and run the application
+make clean         # Clean build artifacts
+make all           # Install deps, build, and test
+```
+
+### Running Tests
+```bash
+make test
+# or manually:
+go test -v ./...
+```
+
+### Building for Different Platforms
+```bash
+# Build for current platform
+go build -o bin/salesforce-connector ./cmd
+
+# Build for Linux
+GOOS=linux GOARCH=amd64 go build -o bin/salesforce-connector-linux ./cmd
+
+# Build for Windows
+GOOS=windows GOARCH=amd64 go build -o bin/salesforce-connector.exe ./cmd
+
+# Build for macOS
+GOOS=darwin GOARCH=amd64 go build -o bin/salesforce-connector-darwin ./cmd
+```
+
+## Error Handling
+
+The application provides comprehensive error handling:
+
+- **Configuration Errors**: Clear messages for missing or invalid configuration
+- **Authentication Errors**: Detailed feedback on authentication failures
+- **API Errors**: Salesforce API error messages and codes
+- **Validation Errors**: Input validation with helpful error messages
+
+## Security Considerations
+
+- **Environment Variables**: Never commit `.env` files to version control
+- **Access Tokens**: Store access tokens securely and rotate regularly
+- **Network Security**: Use HTTPS for all Salesforce communications
+- **Credentials**: Avoid hardcoding credentials in source code
 
 ## Troubleshooting
 
 ### Common Issues
 
 1. **Authentication Failed**
-   - Verify your username and password
-   - Ensure your security token is correct
-   - Check if your IP is whitelisted in Salesforce
+   - Verify your credentials in the `.env` file
+   - Check that your Salesforce account is active
+   - Ensure you have the correct login URL (production vs. sandbox)
 
 2. **Permission Denied**
-   - Ensure your user has API access enabled
-   - Check if you have permission to create Case records
-   - Verify your profile settings
+   - Verify your Salesforce user has the necessary permissions
+   - Check that the connected app (if using JWT) is properly configured
 
-3. **Connection Timeout**
-   - Check your network connection
-   - Verify the login URL is correct
-   - Ensure Salesforce is accessible from your network
+3. **Network Issues**
+   - Check your firewall settings
+   - Verify network connectivity to Salesforce
+   - Check for proxy configurations
+
+### Debug Mode
+
+For additional debugging information, you can modify the service to include more verbose logging.
 
 ## Contributing
 
 1. Fork the repository
 2. Create a feature branch
 3. Make your changes
-4. Add tests if applicable
-5. Submit a pull request
+4. Add tests for new functionality
+5. Ensure all tests pass
+6. Submit a pull request
 
 ## License
 
-MIT License - see LICENSE file for details.
+This project is licensed under the MIT License - see the LICENSE file for details.
 
 ## Support
 
-For issues and questions, please create an issue in the repository.
+For issues and questions:
+1. Check the troubleshooting section above
+2. Review Salesforce API documentation
+3. Open an issue in the project repository
+
+## Changelog
+
+### Version 1.0.0
+- Initial Go implementation
+- Support for multiple authentication methods
+- Case creation functionality
+- SOQL query execution
+- CLI interface
+- Configuration management
