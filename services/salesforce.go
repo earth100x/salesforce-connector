@@ -396,6 +396,154 @@ func (s *SalesforceService) CreateSObjectCollection(request *types.SObjectCollec
 	}, nil
 }
 
+// CreateSObjectTree creates parent-child records using Salesforce sObject Tree API
+func (s *SalesforceService) CreateSObjectTree(request *types.SObjectTreeRequest) (*types.SObjectTreeResponse, error) {
+	if s.accessToken == "" {
+		return nil, fmt.Errorf("not authenticated. Call Authenticate() first")
+	}
+	
+	// Convert the request to the format expected by Salesforce
+	// Salesforce expects the records to maintain their nested structure
+	var salesforceRecords []map[string]interface{}
+	
+	for _, record := range request.Records {
+		// Start with the raw data to preserve the exact structure
+		salesforceRecord := make(map[string]interface{})
+		
+		// Copy all data from RawData to preserve the exact structure
+		for k, v := range record.RawData {
+			salesforceRecord[k] = v
+		}
+		
+		salesforceRecords = append(salesforceRecords, salesforceRecord)
+	}
+	
+	// Prepare the request payload
+	payload := map[string]interface{}{
+		"records": salesforceRecords,
+	}
+	
+	// Make API call to create the tree of records
+	// The correct endpoint is /composite/tree/sObjectName where sObjectName is the parent object type
+	// We'll use the first record's type as the parent object type
+	parentObjectType := "Account" // Default fallback
+	if len(request.Records) > 0 {
+		if recordType, ok := request.Records[0].Attributes["type"]; ok {
+			parentObjectType = recordType
+		}
+	}
+	apiURL := fmt.Sprintf("%s/services/data/v58.0/composite/tree/%s", s.instanceURL, parentObjectType)
+	
+	jsonData, err := json.Marshal(payload)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal tree data: %v", err)
+	}
+	
+	req, err := http.NewRequest("POST", apiURL, strings.NewReader(string(jsonData)))
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %v", err)
+	}
+	
+	req.Header.Set("Authorization", "Bearer "+s.accessToken)
+	req.Header.Set("Content-Type", "application/json")
+	
+	resp, err := s.httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create tree: %v", err)
+	}
+	defer resp.Body.Close()
+	
+	// Check response status
+	if resp.StatusCode != 200 && resp.StatusCode != 201 {
+		bodyBytes, _ := io.ReadAll(resp.Body)
+		return nil, fmt.Errorf("Salesforce API returned status %d: %s", resp.StatusCode, string(bodyBytes))
+	}
+	
+	// Read the response body
+	bodyBytes, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read response body: %v", err)
+	}
+	
+	// Parse the response - Salesforce can return either an array or an object with results
+	var responseArray []struct {
+		ReferenceID string   `json:"referenceId"`
+		ID          string   `json:"id"`
+		Errors      []string `json:"errors"`
+	}
+	
+	var responseObject struct {
+		Results []struct {
+			ReferenceID string   `json:"referenceId"`
+			ID          string   `json:"id"`
+			Errors      []string `json:"errors"`
+		} `json:"results"`
+	}
+	
+	// Try to parse as an array first
+	var response []struct {
+		ReferenceID string   `json:"referenceId"`
+		ID          string   `json:"id"`
+		Errors      []string `json:"errors"`
+	}
+	
+	if err := json.Unmarshal(bodyBytes, &responseArray); err == nil && len(responseArray) > 0 {
+		// Successfully parsed as array
+		response = responseArray
+	} else if err := json.Unmarshal(bodyBytes, &responseObject); err == nil && len(responseObject.Results) > 0 {
+		// Successfully parsed as object with results
+		response = responseObject.Results
+	} else {
+		return nil, fmt.Errorf("failed to decode response (neither array nor object with results): %v", err)
+	}
+	
+	// Convert to our response type
+	var results []types.SObjectTreeResult
+	var allErrors []string
+	
+	for _, result := range response {
+		results = append(results, types.SObjectTreeResult{
+			ReferenceID: result.ReferenceID,
+			ID:          result.ID,
+			Errors:      result.Errors,
+		})
+		
+		if len(result.Errors) > 0 {
+			allErrors = append(allErrors, result.Errors...)
+		}
+	}
+	
+	// Determine overall success
+	overallSuccess := true
+	for _, result := range results {
+		if len(result.Errors) > 0 {
+			overallSuccess = false
+			break
+		}
+	}
+	
+	// Count successful and failed records
+	successCount := 0
+	failureCount := 0
+	for _, result := range results {
+		if len(result.Errors) == 0 {
+			successCount++
+		} else {
+			failureCount++
+		}
+	}
+	
+	fmt.Printf("🌳 Tree creation completed:\n")
+	fmt.Printf("   ✅ Successful: %d records\n", successCount)
+	fmt.Printf("   ❌ Failed: %d records\n", failureCount)
+	
+	return &types.SObjectTreeResponse{
+		Success: overallSuccess,
+		Results: results,
+		Errors:  allErrors,
+	}, nil
+}
+
 // GetConnectionInfo returns information about the current connection
 func (s *SalesforceService) GetConnectionInfo() *types.ConnectionInfo {
 	if s.accessToken == "" {

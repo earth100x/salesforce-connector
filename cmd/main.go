@@ -80,8 +80,17 @@ func main() {
 		RunE:  runCreateCollection,
 	}
 
+	// Create tree command
+	createTreeCmd := &cobra.Command{
+		Use:   "create-tree",
+		Short: "Create parent-child records using sObject Tree API",
+		Long:  `Create parent and child records in a single API call using Salesforce sObject Tree API. Reads from a JSON file.`,
+		Args:  cobra.ExactArgs(1),
+		RunE:  runCreateTree,
+	}
+
 	// Add commands to root
-	rootCmd.AddCommand(createCaseCmd, testConnectionCmd, queryCmd, createCollectionCmd)
+	rootCmd.AddCommand(createCaseCmd, testConnectionCmd, queryCmd, createCollectionCmd, createTreeCmd)
 
 	// Execute the root command
 	if err := rootCmd.Execute(); err != nil {
@@ -326,4 +335,108 @@ func runCreateCollection(cmd *cobra.Command, args []string) error {
 	}
 
 	return nil
+}
+
+// runCreateTree handles the create-tree command
+func runCreateTree(cmd *cobra.Command, args []string) error {
+	jsonFilePath := args[0]
+	fmt.Printf("🌳 Starting Salesforce sObject Tree creation from file: %s\n", jsonFilePath)
+
+	// Load and validate configuration
+	config, err := utils.LoadSalesforceConfig()
+	if err != nil {
+		return fmt.Errorf("failed to load configuration: %v", err)
+	}
+
+	if err := utils.ValidateConfig(config); err != nil {
+		return fmt.Errorf("configuration validation failed: %v", err)
+	}
+
+	// Create Salesforce service and authenticate
+	salesforceService := services.NewSalesforceService(config)
+	if err := salesforceService.Authenticate(); err != nil {
+		return fmt.Errorf("authentication failed: %v", err)
+	}
+
+	// Read and parse the JSON file
+	jsonData, err := os.ReadFile(jsonFilePath)
+	if err != nil {
+		return fmt.Errorf("failed to read JSON file: %v", err)
+	}
+
+	var treeRequest types.SObjectTreeRequest
+	if err := json.Unmarshal(jsonData, &treeRequest); err != nil {
+		return fmt.Errorf("failed to parse JSON file: %v", err)
+	}
+
+	// Validate the request
+	if len(treeRequest.Records) == 0 {
+		return fmt.Errorf("no records found in JSON file")
+	}
+
+	fmt.Printf("📝 Tree data to create:\n")
+	fmt.Printf("   Total Parent Records: %d\n", len(treeRequest.Records))
+	
+	// Show details of each record and its children
+	for i, record := range treeRequest.Records {
+		fmt.Printf("   Record %d:\n", i+1)
+		if recordType, ok := record.Attributes["type"]; ok {
+			fmt.Printf("     Type: %s\n", recordType)
+		}
+		if refID, ok := record.Attributes["referenceId"]; ok {
+			fmt.Printf("     Reference ID: %s\n", refID)
+		}
+		
+		// Show fields
+		for fieldName, fieldValue := range record.Fields {
+			fmt.Printf("     %s: %v\n", fieldName, fieldValue)
+		}
+		
+		// Show child relationships
+		for relName, relValue := range record.RawData {
+			if relName != "attributes" && isChildRelationship(relValue) {
+				if childMap, ok := relValue.(map[string]interface{}); ok {
+					if childRecords, ok := childMap["records"].([]interface{}); ok {
+						fmt.Printf("     %s: %d child records\n", relName, len(childRecords))
+					}
+				}
+			}
+		}
+	}
+	fmt.Println()
+
+	// Create the tree using sObject Tree API
+	result, err := salesforceService.CreateSObjectTree(&treeRequest)
+	if err != nil {
+		return fmt.Errorf("failed to create tree: %v", err)
+	}
+
+	if result.Success {
+		fmt.Println("🎉 All records in the tree created successfully!")
+		fmt.Println("📋 Created Records:")
+		for _, recordResult := range result.Results {
+			fmt.Printf("   Reference ID: %s → Salesforce ID: %s\n", recordResult.ReferenceID, recordResult.ID)
+		}
+	} else {
+		fmt.Println("⚠️  Some records failed to create:")
+		for _, recordResult := range result.Results {
+			if len(recordResult.Errors) > 0 {
+				fmt.Printf("   Reference ID %s: ❌ Failed - %v\n", recordResult.ReferenceID, recordResult.Errors)
+			} else {
+				fmt.Printf("   Reference ID %s: ✅ Success - ID: %s\n", recordResult.ReferenceID, recordResult.ID)
+			}
+		}
+	}
+
+	return nil
+}
+
+// isChildRelationship checks if a value represents a child relationship
+func isChildRelationship(v interface{}) bool {
+	if childMap, ok := v.(map[string]interface{}); ok {
+		if _, hasRecords := childMap["records"]; hasRecords {
+			return true
+		}
+	}
+	return false
 }

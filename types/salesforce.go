@@ -156,6 +156,52 @@ func (r *SObjectCollectionRecord) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// UnmarshalJSON custom unmarshaler for SObjectTreeRecord to handle nested relationships
+func (r *SObjectTreeRecord) UnmarshalJSON(data []byte) error {
+	// First, unmarshal into a generic map
+	var raw map[string]interface{}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	
+	r.RawData = raw
+	
+	// Extract attributes
+	if attrs, ok := raw["attributes"].(map[string]interface{}); ok {
+		r.Attributes = make(map[string]string)
+		for k, v := range attrs {
+			if str, ok := v.(string); ok {
+				r.Attributes[k] = str
+			}
+		}
+	}
+	
+	// Extract all other fields (excluding attributes and child relationships)
+	r.Fields = make(map[string]interface{})
+	for k, v := range raw {
+		if k != "attributes" {
+			// Check if this is a child relationship (ends with "s" and contains "records")
+			if isChildRelationship(v) {
+				// This is a child relationship, keep it in RawData for processing
+				continue
+			}
+			r.Fields[k] = v
+		}
+	}
+	
+	return nil
+}
+
+// isChildRelationship checks if a value represents a child relationship
+func isChildRelationship(v interface{}) bool {
+	if childMap, ok := v.(map[string]interface{}); ok {
+		if _, hasRecords := childMap["records"]; hasRecords {
+			return true
+		}
+	}
+	return false
+}
+
 // SObjectCollectionResponse represents the response from creating multiple records
 type SObjectCollectionResponse struct {
 	Success bool                           `json:"success"`
@@ -168,4 +214,31 @@ type SObjectCollectionResult struct {
 	ID      string   `json:"id"`
 	Success bool     `json:"success"`
 	Errors  []string `json:"errors"`
+}
+
+// SObjectTreeRequest represents a request to create parent-child records using sObject Tree API
+type SObjectTreeRequest struct {
+	Records []SObjectTreeRecord `json:"records"`
+}
+
+// SObjectTreeRecord represents a record in the tree with potential child relationships
+type SObjectTreeRecord struct {
+	Attributes map[string]string                 `json:"attributes"`
+	Fields     map[string]interface{}           `json:"-"`
+	RawData    map[string]interface{}           `json:"-"`
+	// Child relationships are stored in the raw data and processed during unmarshaling
+}
+
+// SObjectTreeResponse represents the response from creating the tree of records
+type SObjectTreeResponse struct {
+	Success bool                    `json:"success"`
+	Results []SObjectTreeResult    `json:"results"`
+	Errors  []string               `json:"errors"`
+}
+
+// SObjectTreeResult represents the result for a single record in the tree
+type SObjectTreeResult struct {
+	ReferenceID string   `json:"referenceId"`
+	ID          string   `json:"id"`
+	Errors      []string `json:"errors"`
 }
