@@ -274,6 +274,128 @@ func (s *SalesforceService) CreateCase(caseData *types.CaseRecord) (*types.Creat
 	}
 }
 
+// CreateSObjectCollection creates multiple records using Salesforce sObject Collections API
+func (s *SalesforceService) CreateSObjectCollection(request *types.SObjectCollectionRequest) (*types.SObjectCollectionResponse, error) {
+	if s.accessToken == "" {
+		return nil, fmt.Errorf("not authenticated. Call Authenticate() first")
+	}
+	
+	// Convert the request to the format expected by Salesforce
+	// Salesforce expects the records to have both attributes and the actual fields
+	var salesforceRecords []map[string]interface{}
+	
+	for _, record := range request.Records {
+		salesforceRecord := make(map[string]interface{})
+		
+		// Add attributes
+		salesforceRecord["attributes"] = record.Attributes
+		
+		// Add all other fields from the record
+		for fieldName, fieldValue := range record.Fields {
+			salesforceRecord[fieldName] = fieldValue
+		}
+		
+		salesforceRecords = append(salesforceRecords, salesforceRecord)
+	}
+	
+	// Prepare the request payload
+	payload := map[string]interface{}{
+		"allOrNone": request.AllOrNone,
+		"records":   salesforceRecords,
+	}
+	
+	// Make API call to create multiple records
+	apiURL := fmt.Sprintf("%s/services/data/v58.0/composite/sobjects", s.instanceURL)
+	
+	jsonData, err := json.Marshal(payload)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal collection data: %v", err)
+	}
+	
+	req, err := http.NewRequest("POST", apiURL, strings.NewReader(string(jsonData)))
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %v", err)
+	}
+	
+	req.Header.Set("Authorization", "Bearer "+s.accessToken)
+	req.Header.Set("Content-Type", "application/json")
+	
+	resp, err := s.httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create records: %v", err)
+	}
+	defer resp.Body.Close()
+	
+	// Check response status
+	if resp.StatusCode != 200 && resp.StatusCode != 201 {
+		bodyBytes, _ := io.ReadAll(resp.Body)
+		return nil, fmt.Errorf("Salesforce API returned status %d: %s", resp.StatusCode, string(bodyBytes))
+	}
+	
+	// Read the response body
+	bodyBytes, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read response body: %v", err)
+	}
+	
+	// Parse the response - Salesforce returns an array directly
+	var response []struct {
+		ID      string   `json:"id"`
+		Success bool     `json:"success"`
+		Errors  []string `json:"errors"`
+	}
+	
+	if err := json.Unmarshal(bodyBytes, &response); err != nil {
+		return nil, fmt.Errorf("failed to decode response: %v", err)
+	}
+	
+	// Convert to our response type
+	var results []types.SObjectCollectionResult
+	var allErrors []string
+	
+	for _, result := range response {
+		results = append(results, types.SObjectCollectionResult{
+			ID:      result.ID,
+			Success: result.Success,
+			Errors:  result.Errors,
+		})
+		
+		if !result.Success && len(result.Errors) > 0 {
+			allErrors = append(allErrors, result.Errors...)
+		}
+	}
+	
+	// Determine overall success
+	overallSuccess := true
+	for _, result := range results {
+		if !result.Success {
+			overallSuccess = false
+			break
+		}
+	}
+	
+	// Count successful and failed records
+	successCount := 0
+	failureCount := 0
+	for _, result := range results {
+		if result.Success {
+			successCount++
+		} else {
+			failureCount++
+		}
+	}
+	
+	fmt.Printf("📊 Collection creation completed:\n")
+	fmt.Printf("   ✅ Successful: %d records\n", successCount)
+	fmt.Printf("   ❌ Failed: %d records\n", failureCount)
+	
+	return &types.SObjectCollectionResponse{
+		Success: overallSuccess,
+		Results: results,
+		Errors:  allErrors,
+	}, nil
+}
+
 // GetConnectionInfo returns information about the current connection
 func (s *SalesforceService) GetConnectionInfo() *types.ConnectionInfo {
 	if s.accessToken == "" {

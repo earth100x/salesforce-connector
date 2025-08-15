@@ -1,5 +1,7 @@
 package types
 
+import "encoding/json"
+
 // SalesforceConfig holds the configuration for Salesforce connection
 type SalesforceConfig struct {
 	LoginURL string `json:"loginUrl"`
@@ -102,9 +104,68 @@ type SObjectType struct {
 	Deletable  bool   `json:"deletable"`
 }
 
-// ConnectionInfo holds information about the Salesforce connection
+// ConnectionInfo holds information about the current connection
 type ConnectionInfo struct {
 	InstanceURL string      `json:"instanceUrl"`
 	AccessToken string      `json:"accessToken"`
 	UserInfo    interface{} `json:"userInfo"`
+}
+
+// SObjectCollectionRequest represents a request to create multiple records using sObject Collections
+type SObjectCollectionRequest struct {
+	AllOrNone bool                    `json:"allOrNone"`
+	Records   []SObjectCollectionRecord `json:"records"`
+}
+
+// SObjectCollectionRecord represents a single record in the collection
+type SObjectCollectionRecord struct {
+	Attributes map[string]string                 `json:"attributes"`
+	Fields     map[string]interface{}           `json:"-"`
+	// Use a custom unmarshaler to handle mixed JSON structure
+	RawData    map[string]interface{}           `json:"-"`
+}
+
+// UnmarshalJSON custom unmarshaler to handle mixed JSON structure
+func (r *SObjectCollectionRecord) UnmarshalJSON(data []byte) error {
+	// First, unmarshal into a generic map
+	var raw map[string]interface{}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	
+	r.RawData = raw
+	
+	// Extract attributes
+	if attrs, ok := raw["attributes"].(map[string]interface{}); ok {
+		r.Attributes = make(map[string]string)
+		for k, v := range attrs {
+			if str, ok := v.(string); ok {
+				r.Attributes[k] = str
+			}
+		}
+	}
+	
+	// Extract all other fields (excluding attributes)
+	r.Fields = make(map[string]interface{})
+	for k, v := range raw {
+		if k != "attributes" {
+			r.Fields[k] = v
+		}
+	}
+	
+	return nil
+}
+
+// SObjectCollectionResponse represents the response from creating multiple records
+type SObjectCollectionResponse struct {
+	Success bool                           `json:"success"`
+	Results []SObjectCollectionResult     `json:"results"`
+	Errors  []string                      `json:"errors"`
+}
+
+// SObjectCollectionResult represents the result for a single record creation
+type SObjectCollectionResult struct {
+	ID      string   `json:"id"`
+	Success bool     `json:"success"`
+	Errors  []string `json:"errors"`
 }

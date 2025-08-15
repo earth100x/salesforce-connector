@@ -1,0 +1,12 @@
+{
+   "allOrNone" : false,
+   "records" : [{
+      "attributes" : {"type" : "Case"},
+      "Subject" : "เคลมประกันรถยนต์ กรมธรรพ์ 494949494",
+      "Description" : "กรมธรรพ์ 494949494"
+   }, {
+      "attributes" : {"type" : "Contact"},
+      "LastName" : "Johnson",
+      "FirstName" : "Erica"
+   }]
+}

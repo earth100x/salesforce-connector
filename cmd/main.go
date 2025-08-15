@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 
@@ -70,8 +71,17 @@ func main() {
 		RunE:  runQuery,
 	}
 
+	// Create collection command
+	createCollectionCmd := &cobra.Command{
+		Use:   "create-collection",
+		Short: "Create multiple records using sObject Collections",
+		Long:  `Create multiple records in a single API call using Salesforce sObject Collections. Reads from a JSON file.`,
+		Args:  cobra.ExactArgs(1),
+		RunE:  runCreateCollection,
+	}
+
 	// Add commands to root
-	rootCmd.AddCommand(createCaseCmd, testConnectionCmd, queryCmd)
+	rootCmd.AddCommand(createCaseCmd, testConnectionCmd, queryCmd, createCollectionCmd)
 
 	// Execute the root command
 	if err := rootCmd.Execute(); err != nil {
@@ -237,6 +247,81 @@ func runQuery(cmd *cobra.Command, args []string) error {
 		fmt.Println("❌ Query failed:")
 		for _, errMsg := range result.Errors {
 			fmt.Printf("   - %s\n", errMsg)
+		}
+	}
+
+	return nil
+}
+
+// runCreateCollection handles the create-collection command
+func runCreateCollection(cmd *cobra.Command, args []string) error {
+	jsonFilePath := args[0]
+	fmt.Printf("🚀 Starting Salesforce sObject Collection creation from file: %s\n", jsonFilePath)
+
+	// Load and validate configuration
+	config, err := utils.LoadSalesforceConfig()
+	if err != nil {
+		return fmt.Errorf("failed to load configuration: %v", err)
+	}
+
+	if err := utils.ValidateConfig(config); err != nil {
+		return fmt.Errorf("configuration validation failed: %v", err)
+	}
+
+	// Create Salesforce service and authenticate
+	salesforceService := services.NewSalesforceService(config)
+	if err := salesforceService.Authenticate(); err != nil {
+		return fmt.Errorf("authentication failed: %v", err)
+	}
+
+	// Read and parse the JSON file
+	jsonData, err := os.ReadFile(jsonFilePath)
+	if err != nil {
+		return fmt.Errorf("failed to read JSON file: %v", err)
+	}
+
+	var collectionRequest types.SObjectCollectionRequest
+	if err := json.Unmarshal(jsonData, &collectionRequest); err != nil {
+		return fmt.Errorf("failed to parse JSON file: %v", err)
+	}
+
+	// Validate the request
+	if len(collectionRequest.Records) == 0 {
+		return fmt.Errorf("no records found in JSON file")
+	}
+
+	fmt.Printf("📝 Collection data to create:\n")
+	fmt.Printf("   All or None: %t\n", collectionRequest.AllOrNone)
+	fmt.Printf("   Total Records: %d\n", len(collectionRequest.Records))
+	
+	// Show details of each record
+	for i, record := range collectionRequest.Records {
+		fmt.Printf("   Record %d:\n", i+1)
+		if recordType, ok := record.Attributes["type"]; ok {
+			fmt.Printf("     Type: %s\n", recordType)
+		}
+		for fieldName, fieldValue := range record.Fields {
+			fmt.Printf("     %s: %v\n", fieldName, fieldValue)
+		}
+	}
+	fmt.Println()
+
+	// Create the records using sObject Collections
+	result, err := salesforceService.CreateSObjectCollection(&collectionRequest)
+	if err != nil {
+		return fmt.Errorf("failed to create collection: %v", err)
+	}
+
+	if result.Success {
+		fmt.Println("🎉 All records created successfully!")
+	} else {
+		fmt.Println("⚠️  Some records failed to create:")
+		for i, recordResult := range result.Results {
+			if !recordResult.Success {
+				fmt.Printf("   Record %d: ❌ Failed - %v\n", i+1, recordResult.Errors)
+			} else {
+				fmt.Printf("   Record %d: ✅ Success - ID: %s\n", i+1, recordResult.ID)
+			}
 		}
 	}
 
