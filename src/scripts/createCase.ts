@@ -67,9 +67,6 @@ program
         process.exit(1);
       }
 
-      // Logout
-      await salesforceService.logout();
-
     } catch (error) {
       console.error('💥 Error:', error);
       process.exit(1);
@@ -95,8 +92,6 @@ program
         console.log(`🏢 Instance URL: ${connectionInfo.instanceUrl}`);
         console.log(`👤 User: ${(connectionInfo.userInfo as any)?.username || 'Unknown'}`);
       }
-
-      await salesforceService.logout();
 
     } catch (error) {
       console.error('❌ Connection test failed:', error);

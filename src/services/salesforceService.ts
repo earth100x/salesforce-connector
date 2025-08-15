@@ -15,59 +15,16 @@ export class SalesforceService {
   async authenticate(): Promise<void> {
     try {
       this.connection = new Connection({
-        loginUrl: this.config.loginUrl
+        instanceUrl: this.config.loginUrl,
+        accessToken: this.config.accessToken
       });
-
-      switch (this.config.authMethod) {
-        case 'password':
-          if (!this.config.username || !this.config.password) {
-            throw new Error('Username and password are required for password authentication');
-          }
-          await this.connection.login(
-            this.config.username,
-            this.config.password + (this.config.securityToken || '')
-          );
-          break;
-
-        case 'oauth':
-          if (!this.config.accessToken) {
-            throw new Error('Access token is required for OAuth authentication');
-          }
-          this.connection.accessToken = this.config.accessToken;
-          // Test the connection by getting user info
-          await this.connection.identity();
-          break;
-
-        case 'jwt':
-          if (!this.config.clientId || !this.config.privateKey) {
-            throw new Error('Client ID and private key are required for JWT authentication');
-          }
-          // For JWT, we'll use the OAuth2 flow with private key
-          // Note: This requires a connected app with JWT enabled
-          // Since loginJwt doesn't exist in JSForce v3, we'll use OAuth2 flow
-          throw new Error('JWT authentication is not yet implemented in this version. Please use OAuth or password authentication.');
-          break;
-
-        case 'session':
-          if (!this.config.sessionId) {
-            throw new Error('Session ID is required for session authentication');
-          }
-          this.connection.accessToken = this.config.sessionId;
-          // Test the connection by getting user info
-          await this.connection.identity();
-          break;
-
-        default:
-          throw new Error(`Unsupported authentication method: ${this.config.authMethod}`);
-      }
-
-      console.log('✅ Successfully authenticated with Salesforce');
-      console.log(`🔐 Method: ${this.config.authMethod}`);
-      console.log(`🏢 Instance: ${this.connection.instanceUrl}`);
       
       // Get user info if available
       try {
         const userInfo = await this.connection.identity();
+        console.log('✅ Successfully authenticated with Salesforce');
+        console.log(`🔐 Method: ${this.config.authMethod}`);
+        console.log(`🏢 Instance: ${this.connection.instanceUrl}`);
         console.log(`👤 User: ${userInfo.username || 'Unknown'}`);
       } catch (e) {
         console.log(`👤 User: ${this.config.username || 'Unknown'}`);
