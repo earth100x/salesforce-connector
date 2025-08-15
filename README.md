@@ -6,6 +6,9 @@ A TypeScript-based Salesforce connector using JSForce library that provides a co
 
 - 🔐 Secure authentication with Salesforce
 - 📝 Create Case records via command line
+- 🔍 Query SObject records using SOQL
+- 📋 Describe SObject fields and metadata
+- 📊 List available SObject types
 - 🧪 Test connection functionality
 - 📦 TypeScript support with full type definitions
 - 🚀 Easy to extend for other Salesforce objects
@@ -131,7 +134,57 @@ npm run create-case -- create \
   --type "Bug"
 ```
 
+### Query SObjects
+
+Query SObject records from Salesforce using SOQL:
+
+```bash
+# Basic query with default fields (Id, Name)
+npm run query query -s Account
+
+# Query with specific fields
+npm run query query -s Contact -f "Id,FirstName,LastName,Email,Phone"
+
+# Query with WHERE clause
+npm run query query -s Case -f "Id,Subject,Status,Priority" -w "Status = 'Open'"
+
+# Query with ORDER BY and LIMIT
+npm run query query -s Lead -f "Id,Company,FirstName,LastName" -o "Company ASC" -l 50
+
+# Custom SOQL query
+npm run query query -s Account -q "SELECT Id, Name, Industry FROM Account WHERE Industry = 'Technology' ORDER BY Name LIMIT 100"
+
+# Output in JSON format
+npm run query query -s Contact -f "Id,FirstName,LastName" --json --pretty
+```
+
+### Describe SObjects
+
+Get detailed information about SObject fields and metadata:
+
+```bash
+# Describe Account SObject
+npm run query describe -s Account
+
+# Describe Case SObject with JSON output
+npm run query describe -s Case --json --pretty
+```
+
+### List Available SObjects
+
+View all available SObject types in your Salesforce org:
+
+```bash
+# List all SObjects
+npm run query list-sobjects
+
+# List with JSON output
+npm run query list-sobjects --json --pretty
+```
+
 ### Command Line Options
+
+#### Create Case Options
 
 | Option | Short | Description | Default |
 |--------|-------|-------------|---------|
@@ -144,6 +197,34 @@ npm run create-case -- create \
 | `--account-id` | - | Related Account ID | - |
 | `--contact-id` | - | Related Contact ID | - |
 | `--owner-id` | - | Case owner ID | - |
+
+#### Query SObject Options
+
+| Option | Short | Description | Default |
+|--------|-------|-------------|---------|
+| `--sobject` | `-s` | SObject type (e.g., Account, Contact, Case) | - |
+| `--query` | `-q` | Custom SOQL query (overrides other options) | - |
+| `--fields` | `-f` | Comma-separated list of fields to select | "Id,Name" |
+| `--where` | `-w` | WHERE clause conditions | - |
+| `--order` | `-o` | ORDER BY clause | - |
+| `--limit` | `-l` | Maximum number of records to return | 100 |
+| `--json` | `-j` | Output results in JSON format | false |
+| `--pretty` | - | Pretty print JSON output | false |
+
+#### Describe SObject Options
+
+| Option | Short | Description | Default |
+|--------|-------|-------------|---------|
+| `--sobject` | `-s` | SObject type to describe (required) | - |
+| `--json` | `-j` | Output results in JSON format | false |
+| `--pretty` | - | Pretty print JSON output | false |
+
+#### List SObjects Options
+
+| Option | Short | Description | Default |
+|--------|-------|-------------|---------|
+| `--json` | `-j` | Output results in JSON format | false |
+| `--pretty` | - | Pretty print JSON output | false |
 
 ### Using as a Library
 
@@ -178,6 +259,9 @@ async function createCase() {
 - `npm run build` - Compile TypeScript to JavaScript
 - `npm run dev` - Run with ts-node for development
 - `npm run start` - Run compiled JavaScript
+- `npm run create-case` - Create Case records in Salesforce
+- `npm run test-connection` - Test Salesforce connection
+- `npm run query` - Query SObjects, describe metadata, and list available types
 - `npm run clean` - Remove compiled files
 - `npm run test` - Run tests (when implemented)
 

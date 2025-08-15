@@ -47,3 +47,44 @@ export interface SalesforceError {
   errorCode: string;
   fields?: string[];
 }
+
+export interface QuerySObjectResponse {
+  success: boolean;
+  records: any[];
+  totalSize: number;
+  done: boolean;
+  errors: string[];
+}
+
+export interface DescribeSObjectResponse {
+  success: boolean;
+  name: string;
+  label: string;
+  keyPrefix: string;
+  fields: SObjectField[];
+  errors: string[];
+}
+
+export interface SObjectField {
+  name: string;
+  label: string;
+  type: string;
+  nillable: boolean;
+  unique: boolean;
+  required: boolean;
+}
+
+export interface ListSObjectsResponse {
+  success: boolean;
+  sobjects: SObjectType[];
+  errors: string[];
+}
+
+export interface SObjectType {
+  name: string;
+  label: string;
+  queryable: boolean;
+  createable: boolean;
+  updateable: boolean;
+  deletable: boolean;
+}
